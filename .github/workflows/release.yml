@@ -61,6 +61,16 @@ jobs:
           & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" installer\BlockWatch.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
 
+      - name: Test installer end to end
+        shell: pwsh
+        run: |
+          # Installs, asserts the layout, uninstalls, asserts the cleanup. Safe here
+          # because the runner is a throwaway VM. Fails the build before anything is
+          # published if a shortcut, registry entry or uninstall is broken.
+          .\installer\Test-Installer.ps1 `
+            -SetupExe "dist\BlockWatch-Setup-${{ steps.ver.outputs.version }}.exe" `
+            -ExpectedVersion "${{ steps.ver.outputs.version }}"
+
       - name: Stage release assets
         shell: pwsh
         run: |
