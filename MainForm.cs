@@ -34,6 +34,8 @@ public partial class MainForm : Form
     private readonly Icon? _iconWaiting;
     private readonly Icon? _iconStopped;
 
+    private readonly SoundPlayer? _chime = LoadChime();
+
     private readonly AppSettings _settings = AppSettings.Load();
 
     /// <summary>
@@ -250,13 +252,62 @@ public partial class MainForm : Form
         }
     }
 
-    /// <summary>Three spaced chimes - one is too easy to write off as another app.</summary>
-    private static async void PlayChime()
+    /// <summary>
+    /// Play the built-in chime. Deliberately NOT a Windows system sound: SystemSounds
+    /// plays whatever the user's sound scheme maps the event to, which on a default
+    /// install is a soft 2.4-second ambient cue and on a machine with sounds switched off
+    /// is silence. The embedded WAV sounds the same on every machine and is audible over
+    /// headphones. SoundPlayer.Play returns immediately and plays on its own thread, so
+    /// this never blocks the countdown.
+    /// </summary>
+    private void PlayChime()
     {
-        for (int i = 0; i < 3; i++)
+        if (_chime != null)
         {
+            _chime.Play();
+        }
+        else
+        {
+            // Only if the embedded resource somehow went missing - better a quiet sound
+            // than no alert at all.
             SystemSounds.Exclamation.Play();
-            await Task.Delay(350);
+        }
+    }
+
+    /// <summary>
+    /// Load the chime once at startup and keep it. The MemoryStream has to stay alive for
+    /// the life of the player, which holding the SoundPlayer in a field takes care of.
+    /// </summary>
+    private static SoundPlayer? LoadChime()
+    {
+        try
+        {
+            var assembly = System.Reflection.Assembly.GetExecutingAssembly();
+            string? name = Array.Find(
+                assembly.GetManifestResourceNames(),
+                n => n.EndsWith("chime.wav", StringComparison.OrdinalIgnoreCase));
+            if (name == null)
+            {
+                return null;
+            }
+
+            using Stream? stream = assembly.GetManifestResourceStream(name);
+            if (stream == null)
+            {
+                return null;
+            }
+
+            var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            buffer.Position = 0;
+
+            var player = new SoundPlayer(buffer);
+            player.Load();
+            return player;
+        }
+        catch
+        {
+            return null;   // fall back to the system sound rather than failing to start
         }
     }
 

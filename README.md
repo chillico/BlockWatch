@@ -53,8 +53,9 @@ the window is minimised.
 The green fill always happens. Two optional alerts back it up for when the screen is not
 in view, both fired at the moment a window opens:
 
-- **Chime when selection window opens** — three system chimes. Silent if Windows sound is
-  set to "No Sounds".
+- **Chime when selection window opens** — a built-in two-tone alert, repeated three times.
+  It is shipped with the app rather than taken from the Windows sound scheme, so it sounds
+  the same everywhere and still works with Windows sounds switched off.
 - **Flash taskbar button** — flashes until you focus the window, and never steals focus.
 
 Both are off by default and are remembered between runs in
@@ -78,7 +79,7 @@ Release builds are self-contained instead, and are produced by pushing a version
 the [release workflow](.github/workflows/release.yml) publishes a single-file binary,
 wraps it with [Inno Setup](installer/BlockWatch.iss), and attaches both to the release.
 
-## Icons
+## Icons and sound
 
 `tools/IconGen` generates the three `.ico` files into `logo/`. It is not part of the app
 build. Run it when the mark or its colours change:
@@ -89,6 +90,12 @@ dotnet run --project tools/IconGen -- logo
 
 The `--` separator matters: without it, `dotnet run`'s own flags are forwarded to the
 generator and get treated as the output path.
+
+`tools/SoundGen` does the same for the alert chime, writing `sound/chime.wav`:
+
+```
+dotnet run --project tools/SoundGen -- sound/chime.wav
+```
 
 Each icon holds seven sizes, and every size is drawn natively rather than resampled from
 one master — below about 32px a to-scale wedge is thinner than the antialiasing, so the

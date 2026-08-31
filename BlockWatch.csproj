@@ -7,13 +7,14 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>logo\BlockWatch.ico</ApplicationIcon>
-    <Version>1.0.3</Version>
+    <Version>1.0.4</Version>
     <Company>Chillico Enterprises</Company>
     <Product>BlockWatch</Product>
   </PropertyGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="logo\*.ico" />
+    <EmbeddedResource Include="sound\chime.wav" />
   </ItemGroup>
 
   <!-- tools\ holds the icon generator, not shipped code. Excluded so the SDK's default
