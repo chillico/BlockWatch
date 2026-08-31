@@ -15,6 +15,27 @@ release schedule, nothing more.
 
 ![BlockWatch during and between selection windows](docs/screenshot.png)
 
+## Install
+
+Grab the latest build from the [Releases page](https://github.com/chillico/BlockWatch/releases):
+
+- **`BlockWatch-Setup-x.y.z.exe`** — installer. Installs for the current user only, so it
+  raises no administrator prompt, and adds Start-menu and optional desktop shortcuts plus
+  an entry in Add/Remove Programs.
+- **`BlockWatch-x.y.z-portable.exe`** — the same app as a single file. No install, no
+  shortcuts; run it from wherever you like.
+
+Both are self-contained: **no .NET runtime is required**. Windows 10 or 11, 64-bit.
+
+### About the SmartScreen warning
+
+The downloads are not code-signed, so Windows will likely show *"Windows protected your
+PC"* the first time you run one. Click **More info**, then **Run anyway**. This is a
+statement about the absence of a paid signing certificate, not about the file — the
+source for exactly what you are running is in this repository, and the release binaries
+are built from it by [GitHub Actions](.github/workflows/release.yml) rather than uploaded
+by hand.
+
 ## The schedule
 
 Windows open on the quarter hour and stay open for four minutes.
@@ -51,6 +72,11 @@ Requires the .NET 8 SDK on Windows.
 dotnet build -c Release
 dotnet run
 ```
+
+That produces a framework-dependent build, which needs the .NET 8 Desktop Runtime present.
+Release builds are self-contained instead, and are produced by pushing a version tag:
+the [release workflow](.github/workflows/release.yml) publishes a single-file binary,
+wraps it with [Inno Setup](installer/BlockWatch.iss), and attaches both to the release.
 
 ## Icons
 

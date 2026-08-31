@@ -18,3 +18,8 @@ Properties/PublishProfiles/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Installer build output
+dist/
+publish/
+assets/

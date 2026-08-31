@@ -1,0 +1,87 @@
+name: Release
+
+# Fires when a version tag is pushed. Builds the self-contained app, wraps it in an
+# Inno Setup installer, and publishes both to a GitHub Release.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Determine version
+        id: ver
+        shell: pwsh
+        run: |
+          # A tag push is the release path and its name is authoritative. A manual run has
+          # no tag, so fall back to the csproj, which is the version's real home anyway.
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $v = $env:GITHUB_REF_NAME -replace '^v', ''
+          } else {
+            $v = ([xml](Get-Content BlockWatch.csproj)).Project.PropertyGroup.Version
+          }
+          if (-not $v) { throw "Could not determine a version to build." }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Building version $v"
+
+      - name: Publish self-contained single file
+        shell: pwsh
+        run: |
+          dotnet publish BlockWatch.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=none `
+            -p:Version=${{ steps.ver.outputs.version }} `
+            -o publish
+          if (-not (Test-Path publish\BlockWatch.exe)) { throw "publish\BlockWatch.exe was not produced." }
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found at $iscc" }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" installer\BlockWatch.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+
+      - name: Stage release assets
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force assets | Out-Null
+          $v = "${{ steps.ver.outputs.version }}"
+          Copy-Item "dist\BlockWatch-Setup-$v.exe" assets\
+          # Portable copy for anyone who would rather not run an installer at all.
+          Copy-Item publish\BlockWatch.exe "assets\BlockWatch-$v-portable.exe"
+          Get-ChildItem assets | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlockWatch-${{ steps.ver.outputs.version }}
+          path: assets/*
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME (Get-ChildItem assets | ForEach-Object { $_.FullName }) `
+            --title "BlockWatch $env:GITHUB_REF_NAME" `
+            --generate-notes
