@@ -1,0 +1,20 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Publish profiles point at a local output path, so they are personal to one machine
+Properties/PublishProfiles/
+
+# OS cruft
+Thumbs.db
+desktop.ini
+.DS_Store

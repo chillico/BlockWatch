@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>logo\BlockWatch.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Company>Chillico Enterprises</Company>
+    <Product>BlockWatch</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="logo\*.ico" />
+  </ItemGroup>
+
+  <!-- tools\ holds the icon generator, not shipped code. Excluded so the SDK's default
+       file glob does not sweep its Program.cs into this project's compilation, which
+       would collide with this app's own entry point. -->
+  <ItemGroup>
+    <Compile Remove="tools\**" />
+    <EmbeddedResource Remove="tools\**" />
+    <None Remove="tools\**" />
+  </ItemGroup>
+
+</Project>

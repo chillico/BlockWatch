@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Generator for the app's icon set. Not shipped code and not referenced by
+       BlockWatch.csproj. Run it by hand when the mark or its colours change, with
+       "dotnet run" pointed at this project directory. It writes the three .ico files
+       into the repo's logo folder, which the app embeds. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>
