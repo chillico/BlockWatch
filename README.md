@@ -10,10 +10,12 @@ window green while you can actually select something.
 The colour fill is the alert. It is designed to catch your eye from a second monitor at
 the edge of your vision, where a small status light or a coloured line of text does not.
 
+Once you have a block, a second mode counts down to when you need to leave for it.
+
 It has no direct interaction with the Flex mobile app. It is a clock that knows the
 release schedule, nothing more.
 
-![BlockWatch during and between selection windows](docs/screenshot.png)
+![BlockWatch during and between selection windows, and counting down to leave for a block](docs/screenshot.png)
 
 ## Install
 
@@ -36,6 +38,16 @@ source for exactly what you are running is in this repository, and the release b
 are built from it by [GitHub Actions](.github/workflows/release.yml) rather than uploaded
 by hand.
 
+## Modes
+
+The switch at the top of the window picks what it counts down to. Switching stops any
+countdown in progress.
+
+- **Block selection** — the repeating selection windows, described under
+  [The schedule](#the-schedule).
+- **Leave for block** — the time to set off for one block, described under
+  [Leaving for a block](#leaving-for-a-block).
+
 ## The schedule
 
 Windows open on the quarter hour and stay open for four minutes.
@@ -48,21 +60,37 @@ Windows open on the quarter hour and stay open for four minutes.
 The countdown is mirrored into the title bar, so it stays readable from the taskbar when
 the window is minimised.
 
+## Leaving for a block
+
+Enter when the block starts and how many minutes before that you want to leave (30 unless
+you change it, up to 180), then press Start.
+
+| Phase | Display |
+| --- | --- |
+| Before the leave time | "Leave in..." counting down to the leave time |
+| Leave time until the block starts | "Time to leave!" counting down to the block, on green |
+| Block has started | Stops by itself |
+
+A start time that has already passed today means tomorrow. If only the leave time has
+passed, the block is still today and the window goes straight to green. Changing the time
+during a countdown restarts it with the new values.
+
 ## Alerts
 
 The green fill always happens. Two optional alerts back it up for when the screen is not
-in view, both fired at the moment a window opens:
+in view, both fired at the moment a window opens or it is time to leave:
 
-- **Chime when selection window opens** — a built-in two-tone alert, repeated three times.
+- **Chime** — a built-in two-tone alert, repeated three times.
   It is shipped with the app rather than taken from the Windows sound scheme, so it sounds
   the same everywhere and still works with Windows sounds switched off.
 - **Flash taskbar button** — flashes until you focus the window, and never steals focus.
 
-Both are off by default and are remembered between runs in
-`%APPDATA%\BlockWatch\settings.json`.
+Each mode has its own pair. All are off by default except the chime for leaving. They are
+remembered between runs in `%APPDATA%\BlockWatch\settings.json`, along with the mode, the
+block start time and the minutes before it to leave.
 
-The title bar and taskbar icon also track the state: green wedges while a window is open,
-grey wedges between blocks, an empty dial when the timer is stopped. The four wedges are
+The title bar and taskbar icon also track the state: green wedges while a window is open or
+it is time to leave, grey wedges while counting down to either, an empty dial when the timer is stopped. The four wedges are
 the selection windows drawn to scale on a 60-minute dial.
 
 ## Building

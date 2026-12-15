@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Media;
 using System.Runtime.InteropServices;
 
@@ -50,7 +51,23 @@ public partial class MainForm : Form
     /// </summary>
     private DateTime? _lastAlert;
 
+    /// <summary>
+    /// The block being counted down to in Leave mode. Fixed when the countdown starts
+    /// rather than worked out on each tick: "the next 2:30 PM" would jump to tomorrow the
+    /// moment the block began, and the countdown would never end.
+    /// </summary>
+    private LeaveSchedule? _leave;
+
+    /// <summary>Whether the alert for <see cref="_leave"/> has been used up.</summary>
+    private bool _leaveAlerted;
+
+    // Leave mode can be hours out, and h:mm:ss does not fit at the size m:ss is drawn.
+    private readonly Font _selectionClockFont;
+    private readonly Font _leaveClockFont = new("Consolas", 38F, FontStyle.Bold);
+
     private bool _running;
+
+    private bool LeaveMode => _settings.Mode == AppMode.Leave;
 
     public MainForm()
     {
@@ -64,12 +81,65 @@ public partial class MainForm : Form
         _iconWaiting = LoadIcon("BlockWatch-waiting.ico");
         _iconStopped = LoadIcon("BlockWatch-stopped.ico");
 
+        _selectionClockFont = lblCountdown.Font;
+
         _loadingSettings = true;
-        chkChime.Checked = _settings.ChimeEnabled;
-        chkFlash.Checked = _settings.FlashTaskbarEnabled;
+        rdoLeave.Checked = LeaveMode;
+        rdoSelection.Checked = !LeaveMode;
+        TimeOnly start = _settings.BlockStart;
+        cboHour.SelectedIndex = (start.Hour + 11) % 12;
+        cboMinute.SelectedIndex = start.Minute / 15;
+        cboAmPm.SelectedIndex = start.Hour / 12;
+        numLead.Value = Math.Clamp(_settings.LeadMinutes, numLead.Minimum, numLead.Maximum);
         _loadingSettings = false;
 
-        Render(running: false, status: default);
+        ApplyMode();
+    }
+
+    /// <summary>The block start time showing in the three dropdowns.</summary>
+    private TimeOnly EnteredBlockStart => new(
+        (cboHour.SelectedIndex + 1) % 12 + cboAmPm.SelectedIndex * 12,
+        cboMinute.SelectedIndex * 15);
+
+    private TimeSpan EnteredLeadTime => TimeSpan.FromMinutes((double)numLead.Value);
+
+    // Both radio buttons change together, so listening to one of them is enough.
+    private void Mode_CheckedChanged(object? sender, EventArgs e)
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _settings.Mode = rdoLeave.Checked ? AppMode.Leave : AppMode.Selection;
+        _settings.Save();
+        ApplyMode();
+    }
+
+    /// <summary>
+    /// Lay the window out for the current mode. Always lands stopped: the two modes count
+    /// down to unrelated things, so a running countdown has nothing to carry across.
+    /// </summary>
+    private void ApplyMode()
+    {
+        bool leave = LeaveMode;
+
+        layout.SuspendLayout();
+        rdoSelection.ForeColor = leave ? Color.Black : Color.White;
+        rdoLeave.ForeColor = leave ? Color.White : Color.Black;
+        lblDetail.Visible = leave;
+        pnlLeave.Visible = leave;
+        lblCountdown.Font = leave ? _leaveClockFont : _selectionClockFont;
+        lblChime.Text = leave ? "Chime when it's time to leave" : "Chime when selection window opens";
+
+        _loadingSettings = true;
+        chkChime.Checked = leave ? _settings.LeaveChimeEnabled : _settings.ChimeEnabled;
+        chkFlash.Checked = leave ? _settings.LeaveFlashTaskbarEnabled : _settings.FlashTaskbarEnabled;
+        _loadingSettings = false;
+
+        _look = null;   // the same look is coloured slightly differently in each mode
+        Stop();
+        layout.ResumeLayout();
     }
 
     private void BtnStartStop_Click(object? sender, EventArgs e)
@@ -80,13 +150,17 @@ public partial class MainForm : Form
         }
         else
         {
-            Start();
+            Start(DateTime.Now);
         }
     }
 
-    private void Start()
+    private void Start(DateTime now)
     {
-        DateTime now = DateTime.Now;
+        if (LeaveMode)
+        {
+            StartLeave(now);
+            return;
+        }
 
         // Mark this cycle's alert spent. Pressing Start should never fire an alert at you
         // - the phase label and countdown already say whether selection is open, and you
@@ -100,12 +174,26 @@ public partial class MainForm : Form
         Tick(now);
     }
 
+    private void StartLeave(DateTime now)
+    {
+        _leave = LeaveSchedule.Next(now, EnteredBlockStart, EnteredLeadTime);
+
+        // As above: if it is already time to leave, the green window says so to someone
+        // who is looking right at it.
+        _leaveAlerted = now >= _leave.LeaveAt;
+
+        _running = true;
+        tickTimer.Start();
+        Tick(now);
+    }
+
     private void Stop()
     {
         _running = false;
         tickTimer.Stop();
         _lastAlert = null;
-        Render(running: false, status: default);
+        _leave = null;
+        RenderStopped();
     }
 
     private void AlertOption_CheckedChanged(object? sender, EventArgs e)
@@ -115,15 +203,54 @@ public partial class MainForm : Form
             return;
         }
 
-        _settings.ChimeEnabled = chkChime.Checked;
-        _settings.FlashTaskbarEnabled = chkFlash.Checked;
+        if (LeaveMode)
+        {
+            _settings.LeaveChimeEnabled = chkChime.Checked;
+            _settings.LeaveFlashTaskbarEnabled = chkFlash.Checked;
+        }
+        else
+        {
+            _settings.ChimeEnabled = chkChime.Checked;
+            _settings.FlashTaskbarEnabled = chkFlash.Checked;
+        }
+
         _settings.Save();
+    }
+
+    private void LeaveOption_Changed(object? sender, EventArgs e)
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _settings.BlockStart = EnteredBlockStart;
+        _settings.LeadMinutes = (int)numLead.Value;
+        _settings.Save();
+
+        // A change made mid-countdown takes effect straight away, exactly as if Start had
+        // been pressed with the new values - including not sounding the alert, so stepping
+        // through the dropdowns past a time that is already due stays quiet.
+        if (_running)
+        {
+            StartLeave(DateTime.Now);
+        }
+        else
+        {
+            RenderStopped();
+        }
     }
 
     private void TickTimer_Tick(object? sender, EventArgs e) => Tick(DateTime.Now);
 
     private void Tick(DateTime now)
     {
+        if (_leave != null)
+        {
+            TickLeave(_leave, now);
+            return;
+        }
+
         BlockStatus status = BlockSchedule.StatusAt(now);
 
         // Fire anywhere between the alert instant and the close of that window, not just
@@ -136,26 +263,59 @@ public partial class MainForm : Form
             RaiseAlert();
         }
 
-        Render(running: true, status);
+        bool open = status.Phase == BlockPhase.SelectionWindow;
+        RenderRunning(open, open ? "Selection Ends in..." : "Selection Opens in...", status.Remaining);
     }
 
-    private void Render(bool running, BlockStatus status)
+    private void TickLeave(LeaveSchedule leave, DateTime now)
     {
-        if (!running)
+        LeaveStatus status = leave.StatusAt(now);
+        if (status.Phase == LeavePhase.BlockStarted)
         {
-            ApplyLook(Look.Stopped);
-            lblPhase.Text = "Stopped";
-            lblCountdown.Text = "--:--";
-            btnStartStop.Text = "Start";
-            Text = "BlockWatch";
+            Stop();
             return;
         }
 
-        bool open = status.Phase == BlockPhase.SelectionWindow;
-        string clock = FormatCountdown(status.Remaining);
+        bool go = status.Phase == LeavePhase.TimeToLeave;
+        if (go && !_leaveAlerted)
+        {
+            _leaveAlerted = true;
+            RaiseAlert();
+        }
+
+        // Compared against today on every tick, so "tomorrow" drops off at midnight.
+        lblDetail.Text = go
+            ? $"until your {FormatTime(leave.BlockStart)} block starts"
+            : DescribeBlock(leave, tomorrow: leave.BlockStart.Date > now.Date);
+        RenderRunning(go, go ? "Time to leave!" : "Leave in...", status.Remaining);
+    }
+
+    private static string DescribeBlock(LeaveSchedule leave, bool tomorrow) =>
+        $"{(tomorrow ? "Tomorrow" : "Block")} at {FormatTime(leave.BlockStart)}  \u00b7  leave by {FormatTime(leave.LeaveAt)}";
+
+    /// <summary>h:mm AM/PM whatever the system locale, to match the dropdowns.</summary>
+    private static string FormatTime(DateTime time) => time.ToString("h:mm tt", CultureInfo.InvariantCulture);
+
+    private void RenderStopped()
+    {
+        ApplyLook(Look.Stopped);
+        lblPhase.Text = "Stopped";
+        lblCountdown.Text = "--:--";
+        btnStartStop.Text = "Start";
+        Text = "BlockWatch";
+
+        // Nothing ticks while stopped, so this does not say which day: that is settled
+        // when Start is pressed, and a "tomorrow" worked out now could go stale.
+        lblDetail.Text = DescribeBlock(
+            LeaveSchedule.Next(DateTime.Now, EnteredBlockStart, EnteredLeadTime), tomorrow: false);
+    }
+
+    private void RenderRunning(bool open, string phase, TimeSpan remaining)
+    {
+        string clock = FormatCountdown(remaining);
 
         ApplyLook(open ? Look.Open : Look.Waiting);
-        lblPhase.Text = open ? "Selection Ends in..." : "Selection Opens in...";
+        lblPhase.Text = phase;
         lblCountdown.Text = clock;
         btnStartStop.Text = "Stop";
 
@@ -200,8 +360,16 @@ public partial class MainForm : Form
         layout.BackColor = back;
         lblPhase.ForeColor = text;
         lblCountdown.ForeColor = text;
-        lblChime.ForeColor = text;
-        lblFlash.ForeColor = text;
+        lblDetail.ForeColor = text;
+
+        // In Leave mode the stopped window is where the block gets entered, so its form
+        // fields stay at full strength instead of greying out with the clock.
+        Color optionText = LeaveMode && look == Look.Stopped ? WaitingText : text;
+        lblBlockStart.ForeColor = optionText;
+        lblColon.ForeColor = optionText;
+        lblLead.ForeColor = optionText;
+        lblChime.ForeColor = optionText;
+        lblFlash.ForeColor = optionText;
     }
 
     /// <summary>
@@ -224,13 +392,15 @@ public partial class MainForm : Form
     }
 
     /// <summary>
-    /// m:ss, rounded up so the clock reads its full starting value on the boundary tick
-    /// and only shows 0:00 as the phase actually ends.
+    /// m:ss, or h:mm:ss from an hour up. Rounded up so the clock reads its full starting
+    /// value on the boundary tick and only shows 0:00 as the phase actually ends.
     /// </summary>
     private static string FormatCountdown(TimeSpan remaining)
     {
         int seconds = Math.Max(0, (int)Math.Ceiling(remaining.TotalSeconds));
-        return $"{seconds / 60}:{seconds % 60:00}";
+        return seconds >= 3600
+            ? $"{seconds / 3600}:{seconds / 60 % 60:00}:{seconds % 60:00}"
+            : $"{seconds / 60}:{seconds % 60:00}";
     }
 
     /// <summary>
